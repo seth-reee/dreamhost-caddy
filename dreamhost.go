@@ -1,13 +1,16 @@
 package dreamhost
 
 import (
+	"fmt"
+
 	"github.com/caddyserver/caddy/v2"
 	"github.com/caddyserver/caddy/v2/caddyconfig/caddyfile"
-	"github.com/libdns/dreamhost"
 )
 
 // Provider lets Caddy read and manipulate DNS records hosted by this DNS provider.
-type Provider struct{ *dreamhost.Provider }
+type Provider struct {
+	APIKey string `json:"api_key,omitempty"`
+}
 
 func init() {
 	caddy.RegisterModule(Provider{})
@@ -17,18 +20,16 @@ func init() {
 func (Provider) CaddyModule() caddy.ModuleInfo {
 	return caddy.ModuleInfo{
 		ID:  "dns.providers.dreamhost",
-		New: func() caddy.Module { return &Provider{new(dreamhost.Provider)} },
+		New: func() caddy.Module { return &Provider{} },
 	}
 }
 
 // Provision sets up the module. Implements caddy.Provisioner.
-func (p *Provider) Provision(ctx caddy.Context) error {
-	// Caddy can construct a Provider from JSON without going through the
-	// module constructor, so initialize the embedded provider before using it.
-	if p.Provider == nil {
-		p.Provider = new(dreamhost.Provider)
+func (p *Provider) Provision(_ caddy.Context) error {
+	p.APIKey = caddy.NewReplacer().ReplaceAll(p.APIKey, "")
+	if p.APIKey == "" {
+		return fmt.Errorf("missing DreamHost API key")
 	}
-	p.Provider.APIKey = caddy.NewReplacer().ReplaceAll(p.Provider.APIKey, "")
 	return nil
 }
 
@@ -40,7 +41,7 @@ func (p *Provider) Provision(ctx caddy.Context) error {
 func (p *Provider) UnmarshalCaddyfile(d *caddyfile.Dispenser) error {
 	for d.Next() {
 		if d.NextArg() {
-			p.Provider.APIKey = d.Val()
+			p.APIKey = d.Val()
 		}
 		if d.NextArg() {
 			return d.ArgErr()
@@ -48,11 +49,11 @@ func (p *Provider) UnmarshalCaddyfile(d *caddyfile.Dispenser) error {
 		for nesting := d.Nesting(); d.NextBlock(nesting); {
 			switch d.Val() {
 			case "api_key":
-				if p.Provider.APIKey != "" {
+				if p.APIKey != "" {
 					return d.Err("API key already set")
 				}
 				if d.NextArg() {
-					p.Provider.APIKey = d.Val()
+					p.APIKey = d.Val()
 				}
 				if d.NextArg() {
 					return d.ArgErr()
@@ -62,8 +63,8 @@ func (p *Provider) UnmarshalCaddyfile(d *caddyfile.Dispenser) error {
 			}
 		}
 	}
-	if p.Provider.APIKey == "" {
-		return d.Err("missing API token")
+	if p.APIKey == "" {
+		return d.Err("missing DreamHost API key")
 	}
 	return nil
 }
